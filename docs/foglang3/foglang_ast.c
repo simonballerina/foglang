@@ -263,6 +263,10 @@ Node* parse_exp(Token* tokens, int tok_count) {
 }
 
 Node* parse_factor(Token* tokens, int tok_count) {
+    if (current < tok_count && tokens[current].type == OP_SUB) {
+        current++;
+        return make_binary(make_num(0), OP_SUB, parse_factor(tokens, tok_count));
+    }
 
     Node* left = parse_exp(tokens, tok_count);
 
@@ -681,14 +685,27 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
 
         char letter = buff[i];
         if (letter == ' ' || letter == '\n') continue;
-        if (isdigit(letter)){
+        int is_negative_number =
+            letter == '-' &&
+            i+1 < buff_len &&
+            isdigit(buff[i+1]) &&
+            (tok_top == 0 ||
+                (tokens[tok_top-1].type != NUMBER &&
+                    tokens[tok_top-1].type != STRING &&
+                    tokens[tok_top-1].type != IDENTIFIER &&
+                    tokens[tok_top-1].type != RIGHT_PAR &&
+                    tokens[tok_top-1].type != RIGHT_BRACKET));
+        if (isdigit(letter) || is_negative_number){
             // find how many chars the number is
-            int len = 0; 
-            while (i+len < buff_len && (isdigit(buff[i+len]) || buff[i+len] == '.')) len++;
+            int number_start = i + is_negative_number;
+            int len = 0;
+            while (number_start+len < buff_len &&
+                (isdigit(buff[number_start+len]) || buff[number_start+len] == '.')) len++;
 
-            sscanf(buff+i, "%lf", &tokens[tok_top].value);
+            sscanf(buff+number_start, "%lf", &tokens[tok_top].value);
+            if (is_negative_number) tokens[tok_top].value *= -1;
             tokens[tok_top++].type = NUMBER;
-            i += len-1;
+            i += number_start-i+len-1;
             continue;
         }
 
@@ -904,4 +921,3 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
             break;
     }
 }*/
-

@@ -33,6 +33,12 @@ char* tok_type_to_string(TokType type){
         case BOUL: return "BOUL";
         case RETURN: return "RETURN";
 
+        case OPEN_BLOCK: return "OPEN_BLOCK";
+        case CLOSE_BLOCK: return "CLOSE_BLOCK";
+        case LEFT_BRACKET: return "LEFT_BRACKET";
+        case RIGHT_BRACKET: return "RIGHT_BRACKET";
+        case FILE_END: return "FILE_END";
+
         default:
             printf("Unknown token type '%d'\n", type);
             exit(1);
