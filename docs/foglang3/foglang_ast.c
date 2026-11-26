@@ -385,17 +385,16 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
     int len = 0;
     int depth = 0;
     for (int i = current; i < tok_count; i++) {
-        if (tokens[i].type == OPEN_BLOCK) depth++;
         if (tokens[i].type == CLOSE_BLOCK) {
-            if (depth == 0) break; 
+            if (depth == 0) break;
             depth--;
-        }
-        // count statements at block depth (0)
-        if (depth == 0 && (tokens[i].type == TERMINATOR || tokens[i].type == OPEN_BLOCK)) {
+        } else if (tokens[i].type == OPEN_BLOCK) {
+            if (depth == 0) len++;
+            depth++;
+        } else if (depth == 0 && tokens[i].type == TERMINATOR) {
             len++;
         }
     }
-
 
     Node** block = malloc(sizeof(Node*)*len);
     if (!block) goto malloc_error;
@@ -432,16 +431,16 @@ Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_lev
     int len = 0;
     int depth = 0;
     for (int i = current; i < tok_count; i++) {
-        if (tokens[i].type == OPEN_BLOCK) depth++;
         if (tokens[i].type == CLOSE_BLOCK) {
-            if (depth == 0) break; 
+            if (depth == 0) break;
             depth--;
-        }
-        // count statements at block depth (0)
-        if (depth == 0 && (tokens[i].type == TERMINATOR || tokens[i].type == OPEN_BLOCK)) {
+        } else if (tokens[i].type == OPEN_BLOCK) {
+            if (depth == 0) len++;
+            depth++;
+        } else if (depth == 0 && tokens[i].type == TERMINATOR) {
             len++;
         }
-    }
+    }    
     
     Node** block = malloc(sizeof(Node*)*len);
     if (!block) goto malloc_error;
