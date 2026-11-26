@@ -441,7 +441,7 @@ Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_lev
             len++;
         }
     }    
-    
+
     Node** block = malloc(sizeof(Node*)*len);
     if (!block) goto malloc_error;
 
@@ -683,7 +683,7 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
     for (int i = 0; i < buff_len; i++){
 
         char letter = buff[i];
-        if (letter == ' ' || letter == '\n') continue;
+        if (letter == ' ' || letter == '\n' || letter == '\t') continue;
         int is_negative_number =
             letter == '-' &&
             i+1 < buff_len &&

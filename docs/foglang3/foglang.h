@@ -68,6 +68,37 @@ typedef struct {
     int len;
 } List;
 
+typedef struct
+{
+    char* string;
+    int len;
+} String;
+
+typedef struct BultRet
+{
+    String buff;
+    int import_line_count;
+} BultRet;
+
+
+typedef struct BultFileTypes {
+    struct {
+        char** arr;
+        int cap;
+        int top;
+    } sax;
+    struct {
+        char** arr;
+        int cap;
+        int top;
+    } gung;
+    struct {
+        char** arr;
+        int cap;
+        int top;
+    } lib;
+} BultFileTypes;
+
 struct UnnamedVariable {
 
     NodeType type;

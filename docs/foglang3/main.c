@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <math.h>
+#include <unistd.h>
 
 #include "foglang.h"
 
@@ -13,6 +14,340 @@
 #include "foglang_stack.c"
 
 #include "foglang_var.c"
+
+#ifndef PATH_MAX
+    #define PATH_MAX 1024
+#endif
+
+#ifndef LIBPATH
+    #ifdef __APPLE__
+        #define LIBPATH "/usr/local/lib/foglang3/"
+    #endif
+
+    #ifdef _WIN32
+        #define LIBPATH "C:\\Program Files\\foglang3\\lib\\"
+    #endif
+
+    #ifdef __linux__
+        #define LIBPATH "/usr/local/lib/foglang3/"
+    #endif
+#endif
+
+#ifndef PACKPATH
+    #ifdef __APPLE__
+        #define PACKPATH "~/Library/Application Support/foglang3/packages/"
+    #endif
+
+    #ifdef _WIN32
+        #define PACKPATH "C:\\Program Files\\foglang3\\packages\\"
+    #endif
+
+    #ifdef __linux__
+        #define PACKPATH "~/.local/share/foglang3/packages/"
+    #endif
+#endif
+
+
+void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* origin_rows, int is_origin) {
+
+    #ifdef _WIN32 
+        const char slash = '\\';
+    #else
+        const char slash = '/';
+    #endif
+
+    // save origin wd
+    char start_wd[PATH_MAX];
+    getcwd(start_wd, PATH_MAX);
+
+    int file_name_len = strlen(file_name);
+
+    char* text = read_file(file_name); 
+    
+    if (!text) {
+        printf("Could not find imported file '%s'\n", file_name);
+        exit(1);
+    }
+
+
+    // cd to the directory of the file
+    for (int i = file_name_len-1; i >= 0; i--) {
+
+        if (file_name[i] == slash) {
+            char* file_path = malloc(i+1);
+            if (!file_path) goto malloc_error;
+
+            memcpy(file_path, file_name, i);
+            file_path[i] = '\0';
+            chdir(file_path);
+
+            free(file_path);
+            break;
+        }
+    }
+
+
+    int text_len = strlen(text);
+
+    // count origin file rows
+    if (is_origin) {
+        for (int i = 0; i < text_len; i++) {
+            if (text[i] == '\n') (*origin_rows)++;
+        }
+    }
+
+
+    for (int i = 0; i < text_len; i++) {
+
+
+        if (i+5 < text_len && !strncmp(text+i, "bult ", 5)) {
+            
+            i+=5;
+            // find if it's sax or gung
+            int is_sax = 0, is_gung = 0;
+
+            if (i+4 < text_len && !strncmp(text+i, "sax ", 4)) {
+                is_sax = 1;
+                i+=4;
+            } else if (i+5 < text_len && !strncmp(text+i, "gung ", 5)) {
+                is_gung = 1;
+                i+=5;
+            }
+
+            char*** v;
+            int* cap;
+            int* top;
+
+            if (is_sax) {
+                v = &visited_files->sax.arr;
+                cap = &visited_files->sax.cap;
+                top = &visited_files->sax.top;
+            } else if (is_gung) {
+                v = &visited_files->gung.arr;
+                cap = &visited_files->gung.cap;
+                top = &visited_files->gung.top;
+            } else {
+                v = &visited_files->lib.arr;
+                cap = &visited_files->lib.cap;
+                top = &visited_files->lib.top;
+            }
+
+
+            // find importname
+            int pack_len = 0;
+            for (int j = i; j < text_len; j++) {
+                if (text[j] == ';') break;
+                pack_len++;
+            }
+
+            // copy name
+            char* pack_name = malloc(pack_len+1); // free later!!
+            if (!pack_name) goto malloc_error;
+            memcpy(pack_name, text+i, pack_len);
+            pack_name[pack_len] = '\0';
+
+            
+            int cont = 0;
+            for (int j = 0; j < *top; j++) { // check if file already is in importlist
+                if (!strcmp(pack_name, (*v)[j])) {
+                    cont = 1;
+                }
+            }
+            if (cont) continue;
+
+            // add to list
+            if (*top >= *cap) {
+                char** new = realloc(*v, ((*cap)*2)*sizeof(char*));
+                if (!new) goto malloc_error;
+
+                *cap *= 2;
+                *v = new;
+            }
+
+            // if sax, add to getcwd
+
+            char wd[PATH_MAX];
+            getcwd(wd, PATH_MAX);
+
+            if (is_sax && pack_name[0] != slash) { // absolute paths dont need getcwd
+                // add getcwd to name
+                int wd_len = strlen(wd);
+
+                char* new_name = malloc(wd_len + pack_len + 2);
+                if (!new_name) goto malloc_error;
+
+                memcpy(new_name, wd, wd_len);
+                new_name[wd_len] = slash;
+                memcpy(new_name + wd_len + 1, pack_name, pack_len);
+                new_name[wd_len + 1 + pack_len] = '\0';
+                
+                free(pack_name);
+                pack_name = new_name;
+            } else if (is_gung){
+                char* prefix = PACKPATH;
+
+                // getenv("HOME") + prefix + pack_name + /main.fg
+                char* home = getenv("HOME");
+                if (!home) {
+                    printf("Could not get HOME environment variable\n");
+                    exit(1);
+                }
+
+                int home_len = strlen(home);
+                int prefix_len = strlen(prefix);
+                int pack_len = strlen(pack_name);
+                int new_name_len = home_len + prefix_len-1 + pack_len + 8; // 8 for "/main.fg"
+                char* new_name = malloc(new_name_len + 1);
+                if (!new_name) goto malloc_error;
+                
+                memcpy(new_name, home, home_len);
+                memcpy(new_name+home_len, prefix+1, prefix_len-1); // +1 and -1 to remove the ~ from prefix
+                memcpy(new_name+home_len+prefix_len-1, pack_name, pack_len);
+                memcpy(new_name+home_len+prefix_len-1+pack_len, "/main.fg", 8);
+
+                new_name[new_name_len] = '\0';
+
+                free(pack_name);
+                pack_name = new_name;
+                
+            } else if (!is_sax && !is_gung) {
+                char* prefix = LIBPATH;
+
+                // prefix + pack_name + /main.fg
+                int prefix_len = strlen(prefix);
+                int pack_len = strlen(pack_name);
+                int new_name_len = prefix_len + pack_len + 8; // 8 for "/main.fg"
+                char* new_name = malloc(new_name_len + 1);
+                if (!new_name) goto malloc_error;
+                
+                memcpy(new_name, prefix, prefix_len); // +1 and -1 to remove the ~ from prefix
+                memcpy(new_name+prefix_len, pack_name, pack_len);
+                memcpy(new_name+prefix_len+pack_len, "/main.fg", 8);
+
+                new_name[new_name_len] = '\0';
+
+                free(pack_name);
+                pack_name = new_name;
+            }
+
+            (*v)[*top] = pack_name;
+            (*top)++;
+
+            
+            bult_rec(pack_name, visited_files, buff, origin_rows, 0);
+
+        }
+    }
+
+    // add file content to buff
+    // find program start excluding imports
+    char* cleaned_text = text;
+    int new_text_len = text_len;
+
+    for (int i = 0; i < text_len; i++){
+        if (i+5 < text_len && !strncmp(text+i, "bult ", 5)) {
+            while (text[i] != ';') i++;
+            cleaned_text = text+i+1+(i+1 < text_len && text[i+1] == '\n'); // +1 removes ;     +2 removes ; and \n
+        }
+    }
+    new_text_len = text_len-(cleaned_text-text);
+
+    // allocate och copy
+    if (!(buff->string)) { // first time
+        buff->string = malloc(new_text_len+1);
+        if (!(buff->string)) goto malloc_error;
+        buff->len = new_text_len;
+        
+        memcpy(buff->string, cleaned_text, new_text_len);
+        buff->string[new_text_len] = '\0';
+
+    } else {
+
+        char *tmp = realloc(buff->string, buff->len+new_text_len+2);
+        if (!tmp)
+            goto malloc_error;
+        buff->string = tmp;
+        
+        int old_len = buff->len;
+        memcpy(buff->string+buff->len+1, cleaned_text, new_text_len);
+        buff->string[buff->len] = '\n';
+        buff->len = buff->len+new_text_len+1;
+        buff->string[buff->len] = '\0';
+        
+    }
+
+
+    free(text);
+
+    chdir(start_wd);
+
+    return;
+
+    malloc_error:
+        printf("Memory allocation failed\n");
+        exit(1);
+}
+
+
+BultRet bult(char* file_name, int debug){
+
+    char start_wd[PATH_MAX];
+    getcwd(start_wd, PATH_MAX);
+
+    const int visited_capacity = 16;
+
+    BultFileTypes visited_files = {
+
+        .sax.arr = malloc(visited_capacity*sizeof(char*)), // realloc if needed
+        .gung.arr = malloc(visited_capacity*sizeof(char*)), 
+        .lib.arr = malloc(visited_capacity*sizeof(char*)),
+
+        .sax.cap = visited_capacity,
+        .gung.cap = visited_capacity,
+        .lib.cap = visited_capacity,
+
+        .sax.top = 0,
+        .gung.top = 0,
+        .lib.top = 0
+    };
+
+    String buff = {
+        .len = 0,
+        .string = 0
+    };
+
+    int origin_rows = 0;
+
+    bult_rec(file_name, &visited_files, &buff, &origin_rows, 1);
+
+    int final_rows = 0;
+    for (int i = 0; i < buff.len; i++) {
+        if (buff.string[i] == '\n') final_rows++;
+    }
+
+    int offset = final_rows - origin_rows;
+
+    if (debug) {
+        printf("\nvisited:\nsax:");
+        for (int q = 0; q < visited_files.sax.top; q++){
+            printf("    %s", (visited_files.sax.arr)[q]);
+        }
+        printf("\ngung:");
+        for (int q = 0; q < visited_files.gung.top; q++){
+            printf("    %s", (visited_files.gung.arr)[q]);
+        }
+        printf("\nlib:");
+        for (int q = 0; q < visited_files.lib.top; q++){
+            printf("    %s", (visited_files.lib.arr)[q]);
+        }
+        printf("\n\n");
+
+    }
+
+    chdir(start_wd);
+
+    return (BultRet){.buff = (String){.string = buff.string, .len = buff.len}, .import_line_count = offset};
+}
 
 
 
@@ -583,16 +918,16 @@ int main(int argc, char **argv){
         exit(0);
     }
 
-    char* buff;
-    if (argv[1]){
-        buff = read_file(argv[1]);
-        if (!buff) goto malloc_error; 
-    }
-
+    BultRet bult_ret = bult(argv[1], debug_level);
+    String S_buff = bult_ret.buff;
+    char* buff = S_buff.string;
+    buff[S_buff.len] = '\0';
+    int import_line_count = bult_ret.import_line_count;
 
     int tok_count;
     Token* tokens = tokenize(buff, &tok_count, debug_level);
     if (debug_level > 1) print_tokens(tokens, tok_count);
+    free(buff);
     
     int ast_size;
     Node** ast = build_ast(tokens, tok_count, &ast_size, debug_level);
