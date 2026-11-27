@@ -77,11 +77,13 @@ Node* make_function(Token* tokens, int tok_count) {
         
         if (i == current && tokens[i].type != RIGHT_PAR) found_one_arg = 1;
 
-        if (tokens[i].type == LEFT_PAR) {
+        if (tokens[i].type == LEFT_PAR || tokens[i].type == LEFT_BRACKET) {
             depth++;
         }
         if (tokens[i].type == RIGHT_PAR) {
             if (depth == 0) break;
+            depth--;
+        } else if (tokens[i].type == RIGHT_BRACKET && depth > 0) {
             depth--;
         }
         if (depth == 0 && tokens[i].type == COMMA) {
@@ -94,40 +96,33 @@ Node* make_function(Token* tokens, int tok_count) {
     if (!args) goto malloc_error;
 
     // parse arguments
-    depth = 0;
     int w = 0;
-    for (int i = current; i < tok_count; i++) {
-        if (tokens[i].type == LEFT_PAR) {
-            depth++;
-        }
-        if (tokens[i].type == RIGHT_PAR) {
-            if (depth == 0) break;
-            depth--;
-        }
-        if (depth == 0 && tokens[i].type == COMMA || depth == 0 && i == current) {
-            // find length of argument
-            int arg_len = 0;
-            int arg_depth = 0;
+    int start = current;
+    while (start < tok_count && tokens[start].type != RIGHT_PAR) {
+        int arg_len = 0;
+        int arg_depth = 0;
+        int end = start;
 
-            int start = i+(tokens[i].type == COMMA ? 1 : 0);
-
-            for (int j = start; j < tok_count; j++) {
-                if (tokens[j].type == LEFT_PAR) arg_depth++;
-                if (tokens[j].type == RIGHT_PAR) {
-                    if (arg_depth == 0) break;
-                    arg_depth--;
-                }
-                if (arg_depth == 0 && tokens[j].type == COMMA) break;
-                arg_len++;
+        for (; end < tok_count; end++) {
+            TokType type = tokens[end].type;
+            if (arg_depth == 0 && (type == COMMA || type == RIGHT_PAR)) break;
+            if (type == LEFT_PAR || type == LEFT_BRACKET) {
+                arg_depth++;
+            } else if ((type == RIGHT_PAR || type == RIGHT_BRACKET) && arg_depth > 0) {
+                arg_depth--;
             }
+            arg_len++;
+        }
 
+        if (arg_len > 0) {
             int saved = current;
             current = 0;
-            args[w++] = parse_cmp(tokens+start, arg_len);
+            args[w++] = parse_cmp(tokens + start, arg_len);
             current = saved;
-
-            i = start+arg_len-1; // -1 because the for loop will increment i
         }
+
+        if (end >= tok_count || tokens[end].type == RIGHT_PAR) break;
+        start = end + 1;
     }
     args[w] = NULL;
 
@@ -154,15 +149,17 @@ Node* make_function(Token* tokens, int tok_count) {
 
 Node* make_list(Token* tokens, int tok_count){
     int list_tok_len = 1; // first bracket doesn't count: +1
-
     // count amount if items in list
     int list_len = 1; // one more item than amount of commas
     int depth = 0;
     for (int i = current+1; i < tok_count; i++){ // begin inside list
+
         list_tok_len++;
-        if (tokens[i].type == LEFT_BRACKET) depth++;
+        if (tokens[i].type == LEFT_BRACKET || tokens[i].type == LEFT_PAR) depth++;
         else if (tokens[i].type == RIGHT_BRACKET) {
             if (depth == 0) break;
+            depth--;
+        } else if (tokens[i].type == RIGHT_PAR && depth > 0) {
             depth--;
         }
         if (tokens[i].type == COMMA && depth == 0) list_len++;
@@ -180,9 +177,12 @@ Node* make_list(Token* tokens, int tok_count){
         int item_len = 0;
         int depth = 0;
         for (int j = i; j < tok_count; j++) {
-            if (tokens[j].type == LEFT_BRACKET) depth++;
-            else if (tokens[j].type == RIGHT_BRACKET) depth--;
-            if ((depth == 0 && tokens[j].type == COMMA) || (depth == -1 && tokens[j].type == RIGHT_BRACKET)) break;
+            if (tokens[j].type == LEFT_BRACKET || tokens[j].type == LEFT_PAR) depth++;
+            else if (tokens[j].type == RIGHT_BRACKET) {
+                if (depth == 0) break;
+                depth--;
+            } else if (tokens[j].type == RIGHT_PAR && depth > 0) depth--;
+            if (depth == 0 && tokens[j].type == COMMA) break;
             item_len++;
         }
         int saved = current;

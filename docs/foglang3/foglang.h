@@ -273,6 +273,9 @@ void interpret_block(Node** ast, Node* block, Scope* scope);
 void interpret_ast(Node** ast, int ast_size, Scope* main_scope);
 void create_scope(void);
 void call_function(Node** ast, Node* node, Scope* scope);
+void interpret_function(Node** ast, Node* node, Scope* scope, int i, int is_builtin);
+BultRet bult(char* file_name, int debug);
+void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* origin_rows, int is_origin);
 
 void stack_init(Stack* stack, int element_size, int capacity);
 void stack_push(Stack* stack, void* value);

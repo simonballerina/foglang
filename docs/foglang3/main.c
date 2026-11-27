@@ -349,6 +349,124 @@ BultRet bult(char* file_name, int debug){
     return (BultRet){.buff = (String){.string = buff.string, .len = buff.len}, .import_line_count = offset};
 }
 
+void foglang_exit(Node** args, int argc){
+    
+    if (argc != 1 && argc != 0){
+        printf("Function '%s' expects %d or %d arguments, got %d\n", "exit", 1, 0, argc);
+        exit(1);
+    }
+    if (argc == 0) exit(0);
+
+    if (args[0]->type != NODE_NUMBER){
+        printf("exit(): Expected number, got %s\n", node_type_to_str(args[0]->type));
+        exit(1);
+    }
+    exit(args[0]->number.value);
+}
+
+void foglang_len(Node** args, int argc){
+    
+    if (argc != 1){
+        printf("Function '%s' expects %d arguments, got %d\n", "len", 1, argc);
+        exit(1);
+    }
+
+    if (args[0]->type == NODE_LIST){
+
+        Node* ret = make_num(args[0]->list.len);
+        stack_push(&return_values, &ret);
+
+    } else if (args[0]->type == NODE_STRING){
+    
+        Node* ret = make_num(strlen(args[0]->string.string));
+        stack_push(&return_values, &ret);
+
+    } else {
+        printf("len(): Expected iterable, got %s\n", node_type_to_str(args[0]->type));
+        exit(1);
+    }
+    return;
+}
+
+void call_builtin(Node** ast, Node* node, Scope* scope){
+
+    void (*builtins[])(Node**, int) = {foglang_exit, foglang_len};
+    char* builtins_names[] = {"exit", "len"};
+    const char builtin_c = sizeof(builtins)/sizeof(builtins[0]);
+
+    int argument_count = 0;
+    while (node->function.arguments[argument_count] != NULL) {
+        argument_count++;
+    }
+
+    Node** args = malloc(argument_count*sizeof(Node*));
+    for (int j = 0; j < argument_count; j++) {
+        args[j] = evaluate(ast, node->function.arguments[j], scope);
+    }
+
+
+    for (int i = 0; i < builtin_c; i++){
+        if (!strcmp(node->function.name, builtins_names[i])){
+            builtins[i](args, argument_count);
+        }
+    }
+
+
+
+    for (int i = 0; i < argument_count; i++){
+        free(args[i]);
+    }
+    free(args);
+}
+
+void interpret_function(Node** ast, Node* node, Scope* scope, int i, int is_builtin){
+    Scope function_scope = {
+        .capacity = 8,
+        .top = 0,
+        .variables = malloc(8 * sizeof(Variable))
+    };
+    if (!function_scope.variables) {
+        printf("Memory allocation failed\n");
+        exit(1);
+    }
+    Scope* func_scope = &function_scope;
+
+    int parameter_count = 0;
+    while (ast[i]->block.parameters[parameter_count] != NULL) {
+        parameter_count++;
+    }
+
+    int argument_count = 0;
+    while (node->function.arguments[argument_count] != NULL) {
+        argument_count++;
+    }
+
+    if (argument_count != parameter_count) {
+        printf("Function '%s' expects %d arguments, got %d\n", node->function.name, parameter_count, argument_count);
+        free_scope(func_scope);
+        exit(1);
+    }
+
+
+    // assign arguments to parameters
+    for (int j = 0; j < argument_count; j++) {
+        Node* arg = evaluate(ast, node->function.arguments[j], scope);
+        create_variable(arg, ast[i]->block.parameters[j], func_scope);
+        free(arg);
+    }
+
+    int return_value_depth = return_values.top;
+    for (int j = 0; j < ast[i]->block.statement_count; j++) {
+        interpret_block(ast, ast[i]->block.block[j], func_scope);
+        if (return_values.top > return_value_depth) {
+            break;
+        }
+    }
+
+    free_scope(func_scope);
+    return;
+
+}
 
 
 void call_function(Node** ast, Node* node, Scope* scope) {
@@ -356,60 +474,15 @@ void call_function(Node** ast, Node* node, Scope* scope) {
     int ret_pc = current;
     stack_push(&return_pc, &ret_pc);
 
+
     // find function to call by searching program for function definition
-
-
     for (int i = 0; ast[i]->type != FILE_END; i++) {
-        if (ast[i]->type == NODE_BOUL && !strcmp(ast[i]->block.function_name, node->function.name)) {
-            Scope function_scope = {
-                .capacity = 8,
-                .top = 0,
-                .variables = malloc(8 * sizeof(Variable))
-            };
-            if (!function_scope.variables) {
-                printf("Memory allocation failed\n");
-                exit(1);
-            }
-            Scope* func_scope = &function_scope;
-
-            int parameter_count = 0;
-            while (ast[i]->block.parameters[parameter_count] != NULL) {
-                parameter_count++;
-            }
-
-            int argument_count = 0;
-            while (node->function.arguments[argument_count] != NULL) {
-                argument_count++;
-            }
-
-            if (argument_count != parameter_count) {
-                printf("Function '%s' expects %d arguments, got %d\n",
-                    node->function.name, parameter_count, argument_count);
-                free_scope(func_scope);
-                exit(1);
-            }
-
-            // assign arguments to parameters
-            for (int j = 0; j < argument_count; j++) {
-                Node* arg = evaluate(ast, node->function.arguments[j], scope);
-                create_variable(arg, ast[i]->block.parameters[j], func_scope);
-                free(arg);
-            }
-
-            int return_value_depth = return_values.top;
-            for (int j = 0; j < ast[i]->block.statement_count; j++) {
-                interpret_block(ast, ast[i]->block.block[j], func_scope);
-                if (return_values.top > return_value_depth) {
-                    break;
-                }
-            }
-
-            free_scope(func_scope);
+        if ((ast[i]->type == NODE_BOUL && !strcmp(ast[i]->block.function_name, node->function.name))) {
+            interpret_function(ast, node, scope, i, 0);
             return;
-
         }
     }
-
+    call_builtin(ast, node, scope);
 }
 
 
