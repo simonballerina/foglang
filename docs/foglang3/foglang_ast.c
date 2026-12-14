@@ -419,11 +419,31 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
 }
 
 Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_level) {
-    current++; // skip GIVET/NAER
     Node* ret = malloc(sizeof(Node));
     if (!ret) goto malloc_error;
-    
-    Node* condition = parse_cmp(tokens, tok_count);
+
+    Node* condition;
+    if (type == ANNARS) {
+        condition = calloc(1, sizeof(Node));
+        if (!condition) goto malloc_error;
+        condition->type = NODE_NULL;
+
+        if (tokens[current].type == GIVET) {
+            Node** block = malloc(sizeof(Node*));
+            if (!block) goto malloc_error;
+
+            block[0] = parse_statement(tokens, tok_count, debug_level);
+            ret->type = NODE_ANNARS;
+            ret->block.condition = condition;
+            ret->block.block = block;
+            ret->block.statement_count = 1;
+            ret->block.annars = NULL;
+            return ret;
+        }
+    } else {
+        current++; // skip GIVET/NAER
+        condition = parse_cmp(tokens, tok_count);
+    }
 
     current++; // skip {
 
@@ -451,8 +471,14 @@ Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_lev
         block[statement_count++] = parse_statement(tokens, tok_count, debug_level);
     }
     current++; // skip }
+    if (tokens[current].type == ANNARS) {
+        current++; // skip ANNARS
+        ret->block.annars = parse_cond_block(tokens, tok_count, ANNARS, debug_level);
+    } else {
+        ret->block.annars = NULL;
+    }
 
-    NodeType ret_type;
+    NodeType ret_type = NODE_ANNARS;
     if (type == NAER) ret_type = NODE_NAER;
     else if (type == GIVET) ret_type = NODE_GIVET;
     ret->type = ret_type;
@@ -851,7 +877,15 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
             tokens[tok_top++].type = RETURN;
             i += 5;
             continue;
-        } else if (strncmp(buff+i, "!=", 2) == 0) {
+        } else if (strncmp(buff+i, "annars", 6) == 0) {
+            tokens[tok_top++].type = ANNARS;
+            i += 5;
+            continue;
+        } else if (strncmp(buff+i, "om", 2) == 0) {
+            tokens[tok_top++].type = GIVET;
+            i += 1;
+            continue;
+        }else if (strncmp(buff+i, "!=", 2) == 0) {
             tokens[tok_top++].type = CMP_NOT_EQUALS;
             i += 1;
             continue;

@@ -15,6 +15,8 @@
 
 #include "foglang_var.c"
 
+#include "builtins.c"
+
 #ifndef PATH_MAX
     #define PATH_MAX 1024
 #endif
@@ -343,56 +345,26 @@ BultRet bult(char* file_name, int debug){
         printf("\n\n");
 
     }
+    for (int i = 0; i < visited_files.sax.top; i++){
+        free(visited_files.sax.arr[i]);
+    }
+    for (int i = 0; i < visited_files.gung.top; i++){
+        free(visited_files.gung.arr[i]);
+    }
+    for (int i = 0; i < visited_files.lib.top; i++){
+        free(visited_files.lib.arr[i]);
+    }
+    free(visited_files.sax.arr);
+    free(visited_files.gung.arr);
+    free(visited_files.lib.arr);
 
     chdir(start_wd);
 
     return (BultRet){.buff = (String){.string = buff.string, .len = buff.len}, .import_line_count = offset};
 }
 
-void foglang_exit(Node** args, int argc){
-    
-    if (argc != 1 && argc != 0){
-        printf("Function '%s' expects %d or %d arguments, got %d\n", "exit", 1, 0, argc);
-        exit(1);
-    }
-    if (argc == 0) exit(0);
-
-    if (args[0]->type != NODE_NUMBER){
-        printf("exit(): Expected number, got %s\n", node_type_to_str(args[0]->type));
-        exit(1);
-    }
-    exit(args[0]->number.value);
-}
-
-void foglang_len(Node** args, int argc){
-    
-    if (argc != 1){
-        printf("Function '%s' expects %d arguments, got %d\n", "len", 1, argc);
-        exit(1);
-    }
-
-    if (args[0]->type == NODE_LIST){
-
-        Node* ret = make_num(args[0]->list.len);
-        stack_push(&return_values, &ret);
-
-    } else if (args[0]->type == NODE_STRING){
-    
-        Node* ret = make_num(strlen(args[0]->string.string));
-        stack_push(&return_values, &ret);
-
-    } else {
-        printf("len(): Expected iterable, got %s\n", node_type_to_str(args[0]->type));
-        exit(1);
-    }
-    return;
-}
 
 void call_builtin(Node** ast, Node* node, Scope* scope){
-
-    void (*builtins[])(Node**, int) = {foglang_exit, foglang_len};
-    char* builtins_names[] = {"exit", "len"};
-    const char builtin_c = sizeof(builtins)/sizeof(builtins[0]);
 
     int argument_count = 0;
     while (node->function.arguments[argument_count] != NULL) {
@@ -882,11 +854,20 @@ void interpret_block(Node** ast, Node* block, Scope* scope) {
             break;
         case NODE_GIVET:
             Node* condition = evaluate(ast, block->block.condition, scope);
-            if (condition->type == NODE_NUMBER && condition->number.value) {
+
+            int do_givet = (condition->type == NODE_NUMBER && condition->number.value) || 
+                            (condition->type == NODE_STRING && strlen(condition->string.string)) || 
+                            (condition->type == NODE_LIST && condition->list.len);
+            free_node(condition);
+
+            if (do_givet) {
                 for (int i = 0; i < block->block.statement_count; i++)
                     interpret_block(ast, block->block.block[i], scope);
+
+            } else if (block->block.annars != NULL){
+                for (int i = 0; i < block->block.annars->block.statement_count; i++)
+                    interpret_block(ast, block->block.annars->block.block[i], scope);
             }
-            free_node(condition);
             break;
         case NODE_NAER:
             condition = evaluate(ast, block->block.condition, scope);
@@ -1001,10 +982,15 @@ int main(int argc, char **argv){
     Token* tokens = tokenize(buff, &tok_count, debug_level);
     if (debug_level > 1) print_tokens(tokens, tok_count);
     free(buff);
-    
+
     int ast_size;
     Node** ast = build_ast(tokens, tok_count, &ast_size, debug_level);
     if (debug_level > 1) print_ast(ast, "", 0, ast_size);
+
+    for (int i = 0; i < tok_count; i++){
+        if (tokens[i].type == STRING || tokens[i].type == IDENTIFIER) free(tokens[i].string.string);
+    }
+    free(tokens);
 
     // init variable stack
     stack_init(&scopes, sizeof(Scope), 8);
@@ -1022,6 +1008,7 @@ int main(int argc, char **argv){
 
     interpret_ast(ast, ast_size, &main_scope);
 
+    free(ast);
 
     return 0;
 

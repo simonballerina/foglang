@@ -15,6 +15,7 @@ typedef enum {
     NODE_BOUL,
     NODE_FUNCTION_CALL,
     NODE_RETURN,
+    NODE_ANNARS,
 } NodeType;
 
 
@@ -57,6 +58,8 @@ typedef enum {
     RIGHT_BRACKET,//29
 
     FILE_END,   // 30
+    ANNARS,     // 31
+    OM,         // 32
 
 
 } TokType;
@@ -152,7 +155,7 @@ struct Node {
                 char** parameters;
             };
             char* function_name;
-            
+            Node* annars;
             Node** block;
             int statement_count;
         } block;
@@ -280,3 +283,13 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
 void stack_init(Stack* stack, int element_size, int capacity);
 void stack_push(Stack* stack, void* value);
 void stack_pop(Stack* stack, void* out);
+
+// builtins
+
+void foglang_exit(Node** args, int argc);
+void foglang_len(Node** args, int argc);
+
+void (*builtins[])(Node**, int) = {foglang_exit, foglang_len};
+char* builtins_names[] = {"exit", "len"};
+const int builtin_c = sizeof(builtins)/sizeof(builtins[0]);
+

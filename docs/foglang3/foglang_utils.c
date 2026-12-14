@@ -22,18 +22,13 @@ void free_node(Node* node) {
     else if (node->type == NODE_BAND) {
         free_node(node->band.value);
     }
-    else if (node->type == NODE_GIVET || node->type == NODE_NAER) {
+    else if (node->type == NODE_GIVET || node->type == NODE_NAER || node->type == NODE_ANNARS) {
         free_node(node->block.condition);
         for (int i = 0; i < node->block.statement_count; i++) {
             free_node(node->block.block[i]);
         }
         free(node->block.block);
-        if (node->block.parameters) {
-            for (int i = 0; node->block.parameters[i] != NULL; i++) {
-                free(node->block.parameters[i]);
-            }
-            free(node->block.parameters);
-        }
+        free_node(node->block.annars);
     }
     else if (node->type == NODE_FUNCTION_CALL) {
         for (int i = 0; node->function.arguments[i] != NULL; i++) {
@@ -57,6 +52,8 @@ Node* clone_node(const Node* src) {
     dst->type = src->type;
 
     switch (src->type) {
+        case NODE_NULL:
+            break;
         case NODE_NUMBER:
             dst->number.value = src->number.value;
             break;

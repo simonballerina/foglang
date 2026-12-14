@@ -38,6 +38,8 @@ char* tok_type_to_string(TokType type){
         case LEFT_BRACKET: return "LEFT_BRACKET";
         case RIGHT_BRACKET: return "RIGHT_BRACKET";
         case FILE_END: return "FILE_END";
+        case ANNARS: return "ANNARS";
+        case OM: return "OM";
 
         default:
             printf("Unknown token type '%d'\n", type);
@@ -75,6 +77,8 @@ char* node_type_to_str(NodeType type){
             return "NODE_FUNCTION_CALL";
         case NODE_RETURN:
             return "NODE_RETURN";
+        case NODE_ANNARS:
+            return "NODE_ANNARS";
         default:
             return "[?]";
     }
@@ -312,8 +316,63 @@ void print_ast_statement(Node* node, const char* prefix, int is_left){
                 print_ast_statement(node->block.block[i], block_prefix, i != node->block.statement_count - 1);
             }
 
+            if (node->block.annars != NULL) {
+                print_ast_statement(node->block.annars, new_prefix, 0);
+            }
             break;
         }   
+        case NODE_ANNARS: {
+
+            printf("ANNARS ");
+            if (node->block.condition->type != NODE_NULL) printf("OM ");
+            printf("\n");
+
+            char new_prefix[256];
+
+            snprintf(
+                new_prefix,
+                sizeof(new_prefix),
+                "%s%s",
+                prefix,
+                is_left ? "│   " : "    "
+            );
+
+            /*
+                CONDITION
+            */
+
+            if (node->block.condition->type != NODE_NULL) {
+                printf("%s├── CONDITION\n", new_prefix);
+
+                char cond_prefix[256];
+                snprintf(cond_prefix, sizeof(cond_prefix), "%s│   ", new_prefix);
+                print_ast_statement(node->block.condition, cond_prefix, 0);
+            }
+
+            /*
+                BLOCK
+            */
+
+            printf("%s└── BLOCK\n", new_prefix);
+
+            char block_prefix[256];
+
+            snprintf(block_prefix, sizeof(block_prefix), "%s    ", new_prefix);
+
+            for(int i = 0;
+                i < node->block.statement_count;
+                i++)
+            {
+                print_ast_statement(node->block.block[i], block_prefix, i != node->block.statement_count - 1);
+            }
+
+            if (node->block.annars != NULL) {
+                print_ast_statement(node->block.annars, new_prefix, 0);
+            }
+
+            break;
+        }   
+
         case NODE_NAER: {
 
             printf("NAER\n");
@@ -507,6 +566,12 @@ void print_tokens(Token* instructions, int instruction_amount)
             break;
         case RETURN:
             printf("'RETURN'    ");
+            break;
+        case ANNARS:
+            printf("'ANNARS'    ");
+            break;
+        case OM:
+            printf("'OM'    ");
             break;
         case COMMA:
             printf("',' ");
