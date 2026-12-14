@@ -1008,6 +1008,9 @@ int main(int argc, char **argv){
 
     interpret_ast(ast, ast_size, &main_scope);
 
+    for (int i = 0; i < ast_size; i++){
+        free_node(ast[i]);
+    }
     free(ast);
 
     return 0;
