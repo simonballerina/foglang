@@ -25,7 +25,7 @@ Node* make_identifier(char* name) {
         exit(1);
     }
     
-    ret->string.string = name;
+    ret->string.string = strdup(name);
     ret->type = NODE_IDENTIFIER;
     
     return ret;
@@ -64,7 +64,7 @@ Node* make_function(Token* tokens, int tok_count) {
     Node* ret = malloc(sizeof(Node));
     if (!ret) goto malloc_error;
     ret->type = NODE_FUNCTION_CALL;
-    ret->function.name = tokens[current].string.string;
+    ret->function.name = strdup(tokens[current].string.string);
     current+=2; // skip function name and left parenthesis
 
     // count amount of arguments
@@ -357,7 +357,7 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
     if (!ret) goto malloc_error;
 
     // save function name
-    ret->block.function_name = tokens[current].string.string;
+    ret->block.function_name = strdup(tokens[current].string.string);
     current++;
 
     // count amount of parameters
@@ -375,7 +375,7 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
         current++;
         if (tokens[i].type == OPEN_BLOCK) break;
         if (tokens[i].type == IDENTIFIER) {
-            parameters[w++] = tokens[i].string.string;
+            parameters[w++] = strdup(tokens[i].string.string);
         }
     }
     parameters[w] = 0; // null terminate
@@ -498,7 +498,7 @@ Node* parse_band(Token* tokens, int tok_count) {
     if (!ret) goto malloc_error;
 
     ret->band.indicies = NULL;
-    ret->band.name = tokens[current++].string.string;
+    ret->band.name = strdup(tokens[current++].string.string);
     ret->band.index_count = 0;
 
     Node* index_list = NULL;
@@ -699,27 +699,39 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
 
     if (debug_level > 0) printf("Tokenizing...\n");
 
-    int tok_top = 0;
-    Token* tokens = malloc(4096*sizeof(Token));
-    if (!tokens) goto malloc_error;
+    Stack token_stack;
+    stack_init(&token_stack, sizeof(Token), 64);
 
     int is_svets = 0;
-
+    
     int buff_len = strlen(buff);
     for (int i = 0; i < buff_len; i++){
 
         char letter = buff[i];
         if (letter == ' ' || letter == '\n' || letter == '\t') continue;
+
+        Token stack_top;
+        stack_peek(&token_stack, &stack_top);
+        if (debug_level > 2) {
+            printf("%s ", tok_type_to_string(stack_top.type));
+            for (int k = 0; *(buff+i+k-5) != '\n'; k++) {
+                printf("%c", *(buff+i+k-5));
+            }
+            printf("\n");
+        }
+
+
+
         int is_negative_number =
             letter == '-' &&
             i+1 < buff_len &&
             isdigit(buff[i+1]) &&
-            (tok_top == 0 ||
-                (tokens[tok_top-1].type != NUMBER &&
-                    tokens[tok_top-1].type != STRING &&
-                    tokens[tok_top-1].type != IDENTIFIER &&
-                    tokens[tok_top-1].type != RIGHT_PAR &&
-                    tokens[tok_top-1].type != RIGHT_BRACKET));
+            (token_stack.top == 0 ||
+                (stack_top.type != NUMBER &&
+                    stack_top.type != STRING &&
+                    stack_top.type != IDENTIFIER &&
+                    stack_top.type != RIGHT_PAR &&
+                    stack_top.type != RIGHT_BRACKET));
         if (isdigit(letter) || is_negative_number){
             // find how many chars the number is
             int number_start = i + is_negative_number;
@@ -727,84 +739,108 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
             while (number_start+len < buff_len &&
                 (isdigit(buff[number_start+len]) || buff[number_start+len] == '.')) len++;
 
-            sscanf(buff+number_start, "%lf", &tokens[tok_top].value);
-            if (is_negative_number) tokens[tok_top].value *= -1;
-            tokens[tok_top++].type = NUMBER;
+            double v = 0;
+            sscanf(buff+number_start, "%lf", &v);
+            if (is_negative_number) v *= -1;
+
+            Token tok = {
+                .type = NUMBER,
+                .value = v
+            };
+            stack_push(&token_stack, &tok);
+
             i += number_start-i+len-1;
             continue;
         }
-
+        Token tok;
         switch (letter) {
             case '(':
-                tokens[tok_top++].type = LEFT_PAR;
+                tok.type = LEFT_PAR;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case ')':
-                tokens[tok_top++].type = RIGHT_PAR;
+                tok.type = RIGHT_PAR;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case ',':
-                tokens[tok_top++].type = COMMA;
+                tok.type = COMMA;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '+':
-                tokens[tok_top++].type = OP_ADD;
+                tok.type = OP_ADD;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '-':
-                tokens[tok_top++].type = OP_SUB;
+                tok.type = OP_SUB;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '*':
-                tokens[tok_top++].type = OP_MUL;
+                tok.type = OP_MUL;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '/':
-                tokens[tok_top++].type = OP_DIV;
+                tok.type = OP_DIV;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '%':
-                tokens[tok_top++].type = OP_MOD;
+                tok.type = OP_MOD;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '^':
-                tokens[tok_top++].type = OP_EXP;
+                tok.type = OP_EXP;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '=':
-                tokens[tok_top++].type = CMP_EQUALS;
+                tok.type = CMP_EQUALS;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '>':
-                tokens[tok_top++].type = CMP_GREATER_THAN;
+                tok.type = CMP_GREATER_THAN;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '<':
-                tokens[tok_top++].type = CMP_LESS_THAN;
+                tok.type = CMP_LESS_THAN;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case ';':
-                tokens[tok_top++].type = TERMINATOR;
+                tok.type = TERMINATOR;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '{':
-                tokens[tok_top++].type = OPEN_BLOCK;
+                tok.type = OPEN_BLOCK;
+                stack_push(&token_stack, &tok);
                 continue;
             case '}':
-                tokens[tok_top++].type = CLOSE_BLOCK;
+                tok.type = CLOSE_BLOCK;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '[':
-                tokens[tok_top++].type = LEFT_BRACKET;
+                tok.type = LEFT_BRACKET;
+                stack_push(&token_stack, &tok);
                 continue;
             case ']':
-                tokens[tok_top++].type = RIGHT_BRACKET;
+                tok.type = RIGHT_BRACKET;
+                stack_push(&token_stack, &tok);
                 continue;
 
             case '"': { // Create string
-                tokens[tok_top].type = STRING;
+                tok.type = STRING;
                 if (is_svets) {
-                    tokens[tok_top].string.is_svets = 1;
+                    tok.string.is_svets = 1;
                     is_svets = 0;
                 }
                 // Get str len
@@ -836,25 +872,30 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
                 }
                 string[w] = '\0';
 
-                tokens[tok_top++].string.string = string;
+                tok.string.string = string;
+                stack_push(&token_stack, &tok);
                 i+=len+1;
                 continue;
             }
         }
         if (strncmp(buff+i, "band ", 5) == 0){
-            tokens[tok_top++].type = BAND;
+            tok.type = BAND;
+            stack_push(&token_stack, &tok);
             i += 4;
             continue;
         } else if (strncmp(buff+i, "foug ", 5) == 0){
-            tokens[tok_top++].type = FOUG;
+            tok.type = FOUG;
+            stack_push(&token_stack, &tok);
             i += 4;
             continue;
         } else if (strncmp(buff+i, "tpos ", 5) == 0){
-            tokens[tok_top++].type = TPOS;
+            tok.type = TPOS;
+            stack_push(&token_stack, &tok);
             i += 4;
             continue;
         } else if (strncmp(buff+i, "naer ", 5) == 0){
-            tokens[tok_top++].type = NAER;
+            tok.type = NAER;
+            stack_push(&token_stack, &tok);
             i += 4;
             continue;
         } else if (strncmp(buff+i, "svets", 5) == 0){
@@ -862,31 +903,38 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
             i += 4;
             continue;
         } else if (strncmp(buff+i, "junk ", 5) == 0){
-            tokens[tok_top++].type = JUNK;
+            tok.type = JUNK;
+            stack_push(&token_stack, &tok);
             i += 4;
             continue;
         } else if (strncmp(buff+i, "boul ", 5) == 0){
-            tokens[tok_top++].type = BOUL;
+            tok.type = BOUL;
+            stack_push(&token_stack, &tok);
             i += 4;
             continue;
         } else if (strncmp(buff+i, "givet att ", 10) == 0) {
-            tokens[tok_top++].type = GIVET;
+            tok.type = GIVET;
+            stack_push(&token_stack, &tok);
             i += 9;
             continue;
         } else if (strncmp(buff+i, "return", 6) == 0) {
-            tokens[tok_top++].type = RETURN;
+            tok.type = RETURN;
+            stack_push(&token_stack, &tok);
             i += 5;
             continue;
         } else if (strncmp(buff+i, "annars", 6) == 0) {
-            tokens[tok_top++].type = ANNARS;
+            tok.type = ANNARS;
+            stack_push(&token_stack, &tok);
             i += 5;
             continue;
         } else if (strncmp(buff+i, "om", 2) == 0) {
-            tokens[tok_top++].type = GIVET;
+            tok.type = GIVET;
+            stack_push(&token_stack, &tok);
             i += 1;
             continue;
         }else if (strncmp(buff+i, "!=", 2) == 0) {
-            tokens[tok_top++].type = CMP_NOT_EQUALS;
+            tok.type = CMP_NOT_EQUALS;
+            stack_push(&token_stack, &tok);
             i += 1;
             continue;
         } else {
@@ -894,27 +942,26 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
             int j = i;
             while (j < buff_len && ((buff[j] >= 'a' && buff[j] <= 'z') || (buff[j] >= 'A' && buff[j] <= 'Z') || (buff[j] >= '0' && buff[j] <= '9') || buff[j] == '_')) j++;
             j -= i;
+            tok.type = IDENTIFIER;
+            tok.string.string = malloc(j+1);
+            if (!tok.string.string) goto malloc_error;
+            strncpy(tok.string.string, buff+i, j);
+            tok.string.string[j] = '\0';
             
-            tokens[tok_top].type = IDENTIFIER;
-            tokens[tok_top].string.string = malloc(j+1);
-            if (!tokens[tok_top].string.string) goto malloc_error;
-            strncpy(tokens[tok_top].string.string, buff+i, j);
-            tokens[tok_top].string.string[j] = '\0';
-
-            tok_top++;
+            stack_push(&token_stack, &tok);
             i+=j-1;
         }
-
-        if (debug_level > 2) printf("added token: '%.*s', type: '%d'\n", (int)3, buff+i, tokens[tok_top-1].type);
-        
         
     }
 
-    tokens[tok_top].type = FILE_END;
+    Token tok = {
+        .type = FILE_END
+    };
+    stack_push(&token_stack, &tok);
 
-    *tok_amount = tok_top;
-    if (debug_level > 0) printf("Tokenization complete, %d tokens generated\n", tok_top);
-    return tokens;
+    *tok_amount = token_stack.top - 1;
+    if (debug_level > 0) printf("Tokenization complete, %d tokens generated\n", token_stack.top);
+    return (Token*)(token_stack.data);
 
     malloc_error:
         printf("Memory allocation failed\n");

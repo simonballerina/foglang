@@ -3,34 +3,52 @@
 void free_scope(Scope* scope) {
     for (int i = 0; i < scope->top; i++) {
         free(scope->variables[i].name);
-        if (scope->variables[i].value->type == NODE_STRING) {
-            free(scope->variables[i].value->string.string);
-        }
+        free_node(scope->variables[i].value);
     }
     free(scope->variables);
 }
 
 void free_node(Node* node) {
     if (!node) return;
-    if (node->type == NODE_STRING) {
+    if (node->type == NODE_STRING || node->type == NODE_IDENTIFIER) {
         free(node->string.string);
+    }
+    else if (node->type == NODE_LIST) {
+        for (int i = 0; i < node->list.len; i++) {
+            free_node(node->list.list[i]);
+        }
+        free(node->list.list);
     }
     else if (node->type == NODE_BINARY) {
         free_node(node->binary.left);
         free_node(node->binary.right);
     }
     else if (node->type == NODE_BAND) {
+        free(node->band.name);
         free_node(node->band.value);
+        for (int i = 0; i < node->band.index_count; i++) {
+            free_node(node->band.indicies[i]);
+        }
+        free(node->band.indicies);
     }
-    else if (node->type == NODE_GIVET || node->type == NODE_NAER || node->type == NODE_ANNARS) {
-        free_node(node->block.condition);
+    else if (node->type == NODE_GIVET || node->type == NODE_NAER || node->type == NODE_ANNARS || node->type == NODE_BOUL) {
+        if (node->type == NODE_BOUL) {
+            free(node->block.function_name);
+            for (int i = 0; node->block.parameters[i] != NULL; i++) {
+                free(node->block.parameters[i]);
+            }
+            free(node->block.parameters);
+        } else {
+            free_node(node->block.condition);
+            free_node(node->block.annars);
+        }
         for (int i = 0; i < node->block.statement_count; i++) {
             free_node(node->block.block[i]);
         }
         free(node->block.block);
-        free_node(node->block.annars);
     }
     else if (node->type == NODE_FUNCTION_CALL) {
+        free(node->function.name);
         for (int i = 0; node->function.arguments[i] != NULL; i++) {
             free_node(node->function.arguments[i]);
         }
@@ -38,6 +56,9 @@ void free_node(Node* node) {
     }
     else if (node->type == NODE_RETURN) {
         free_node(node->ret.value);
+    }
+    else if (node->type == NODE_FOUG || node->type == NODE_TPOS) {
+        free_node(node->foug.string);
     }
     free(node);
 }

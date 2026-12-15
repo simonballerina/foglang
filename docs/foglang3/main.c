@@ -473,6 +473,8 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
         }
         eval_node->type = v.type;
         type = v.type;
+        free(eval_node->string.string);
+        eval_node->string.string = NULL;
         if (v.type == NODE_NUMBER) eval_node->number.value = v.number;
         else if (v.type == NODE_STRING) {
             eval_node->string.string = strdup(v.string.string);
@@ -480,7 +482,14 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
         }
         else if (v.type == NODE_LIST) {
             eval_node->list.len = v.list.len;
-            eval_node->list.list = v.list.list;
+            eval_node->list.list = malloc(v.list.len * sizeof(Node*));
+            if (!eval_node->list.list) {
+                printf("Memory allocation failed\n");
+                exit(1);
+            }
+            for (int i = 0; i < v.list.len; i++) {
+                eval_node->list.list[i] = clone_node(v.list.list[i]);
+            }
         }
 
     }
@@ -491,7 +500,7 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
         // pop return value from stack
         Node* ret_val = NULL;
         stack_pop(&return_values, &ret_val);
-        free(eval_node);
+        free_node(eval_node);
         if (!ret_val) {
             exit(1);
         }
@@ -787,6 +796,12 @@ char* create_svets_string(char* str, Scope* scope) {
     return new_str;
 }
 
+
+
+
+
+
+
 void print_item(Node* item){
     switch (item->type) {
         case NODE_NUMBER:
@@ -1011,7 +1026,18 @@ int main(int argc, char **argv){
     for (int i = 0; i < ast_size; i++){
         free_node(ast[i]);
     }
+    free(ast[ast_size]);
     free(ast);
+
+    free_scope(&main_scope);
+    free(scopes.data);
+
+    for (int i = 0; i < return_values.top; i++) {
+        Node** value = (Node**)return_values.data + i;
+        free_node(*value);
+    }
+    free(return_values.data);
+    free(return_pc.data);
 
     return 0;
 

@@ -24,8 +24,8 @@ void create_variable(Node* value, char* name, Scope* scope){
         v.value->string.is_svets = value->string.is_svets;
     }
     else if (value->type == NODE_LIST) {
+        // clone_node(value) already provides an independent list copy.
         v.value->list.len = value->list.len;
-        v.value->list.list = value->list.list;
     }
 
     if (scope->top >= scope->capacity) {

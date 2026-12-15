@@ -45,3 +45,12 @@ void stack_pop(Stack* stack, void* out) {
     stack->top--;
     return;
 }
+
+
+void stack_peek(Stack* stack, void* out){
+    // copy the last pushed element (top - 1)
+    if (stack->top <= 0) return;
+    memcpy(out, (char*)stack->data + (stack->top - 1) * stack->element_size, stack->element_size);
+
+    return;
+}

@@ -283,6 +283,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
 void stack_init(Stack* stack, int element_size, int capacity);
 void stack_push(Stack* stack, void* value);
 void stack_pop(Stack* stack, void* out);
+void stack_peek(Stack* stack, void* out);
 
 // builtins
 
