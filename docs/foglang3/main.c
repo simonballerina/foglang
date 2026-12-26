@@ -1,23 +1,26 @@
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
-#include <ctype.h>
-#include <math.h>
-#include <unistd.h>
 
-#include <time.h>
 
 #include "foglang.h"
 
-#include "foglang_utils.c"
-#include "foglang_debug.c"
-
-#include "foglang_ast.c"
-#include "foglang_stack.c"
-
-#include "foglang_var.c"
-
+#include "utils.c"
+#include "debug.c"
+#include "ast.c"
+#include "stack.c"
+#include "var.c"
 #include "builtins.c"
+
+
+Stack scopes;
+Stack return_values;
+Stack return_pc;
+Stack func_names;
+Stack func_pc;
+
+void (*builtins[])(Node**, int) = {foglang_exit, foglang_len};
+char* builtins_names[] = {"exit", "len"};
+const int builtin_c = sizeof(builtins)/sizeof(builtins[0]);
+
+
 
 #ifndef PATH_MAX
     #define PATH_MAX 1024
@@ -297,7 +300,7 @@ BultRet bult(char* file_name, int debug){
     char start_wd[PATH_MAX];
     getcwd(start_wd, PATH_MAX);
 
-    const int visited_capacity = 16;
+    const int visited_capacity = 8;
 
     BultFileTypes visited_files = {
 
@@ -392,7 +395,7 @@ void call_builtin(Node** ast, const Node* node, Scope* scope){
     free(args);
 }
 
-void interpret_function(Node** ast, const Node* node, Scope* scope, int i, int is_builtin){
+void interpret_function(Node** ast, const Node* node, Scope* scope, int i){
     Scope function_scope = {
         .capacity = 8,
         .top = 0,
@@ -453,7 +456,7 @@ void call_function(Node** ast, const Node* node, Scope* scope) {
     // find function by searching func_names for called function name 
     for (int i = 0; i < func_names.top; i++) {
         if (!strcmp(((char**)func_names.data)[i], node->function.name)) {
-            interpret_function(ast, node, scope, ((int*)(func_pc.data))[i], 0);
+            interpret_function(ast, node, scope, ((int*)(func_pc.data))[i]);
             return;
         }
     }
@@ -855,14 +858,103 @@ void print_item(Node* item){
     }
 }
 
+void tpos_call(char* call, const int is_dill){
+    // create string in execvp form
+    // count arguments
+    #ifndef _WIN32
+
+    int len = strlen(call);
+    int arg_amount = 0;
+    for (int i = 0; i < len; i++){
+        if (call[i] == ' ') arg_amount++;
+        while (call[i] == ' ') i++;
+    }
+
+    size_t size = (arg_amount+2)*sizeof(char*);
+    char** args = malloc(size);
+    if (!args) throw_error(ERR_MALLOC, NULL); 
+
+    int argc = 0;
+
+    char *token = strtok(call, " ");
+    while (token) {
+        args[argc++] = token;
+        token = strtok(NULL, " ");
+        }
+    args[argc] = NULL;
+    
+    int id = fork();
+
+    if (id == 0){
+
+        int code = execvp(args[0], args);
+        if (code == -1){
+            if (*args[0] != '\0'){
+                print_red("TPOS: Unknown command\n", 0);
+            }
+        }
+    } else if (is_dill){
+        wait(NULL);
+    }
+
+    free(args);
+
+    #else // windows 
+
+    STARTUPINFO si = {0};
+    PROCESS_INFORMATION pi = {0};
+
+    si.cb = sizeof(si);
+
+    if (CreateProcess(
+        NULL,
+        call,
+        NULL, NULL,
+        FALSE,
+        0,
+        NULL,
+        NULL,
+        &si,
+        &pi)){
+        
+        if (is_dill) {
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            DWORD code;
+            GetExitCodeProcess(pi.hProcess, &code);
+            if (code != 0)
+                print_red("TPOS: Process failed\n", 0);
+        }
+            
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        
+    } else 
+        print_red("TPOS: Unknown command\n", 0);
+    
+
+    #endif
+
+    return;
+
+}
+
+void tpos(Node** ast, Node* node, Scope* scope) {
+    Node* str = evaluate(ast, node->foug.string, scope);
+
+    tpos_call(str->string.string, 1);
+
+    free_node(str);
+}
+
 void foug(Node** ast, Node* node, Scope* scope){
     Node* str = evaluate(ast, node->foug.string, scope);
 
-    NodeType type = str->type;
     print_item(str);
     printf("\n");
+
     free_node(str);
 }
+
 
 
 void band(Node** ast, Node* node, Scope* scope){
@@ -890,7 +982,7 @@ void interpret_block(Node** ast, Node* block, Scope* scope) {
             foug(ast, block, scope);
             break;
         case NODE_TPOS:
-                
+            tpos(ast, block, scope); 
             break;
         case NODE_BAND:
             band(ast, block, scope);
@@ -1052,16 +1144,7 @@ int main(int argc, char **argv){
     // init return pc stack
     stack_init(&return_pc, sizeof(int), 8);
 
-
-    clock_t start, end;
-    double cpu_time_used;
-    start = clock();
-
     interpret_ast(ast, ast_size, &main_scope);
-
-    end = clock();
-    cpu_time_used = ((double) (end - start)) / CLOCKS_PER_SEC;
-    printf("Script took %f seconds\n", cpu_time_used);
 
     for (int i = 0; i < ast_size; i++){
         free_node(ast[i]);

@@ -1,5 +1,13 @@
 #pragma once
 
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+#include <unistd.h>
+#include <ctype.h>
+
+
 typedef enum {
     NODE_NULL,
     NODE_NUMBER,
@@ -285,6 +293,8 @@ Node* evaluate(Node** ast, const Node* node, Scope* scope);
 char* create_svets_string(char* str, Scope* scope);
 void print_item(Node* item);
 void foug(Node** ast, Node* node, Scope* scope);
+void tpos_call(char* call, const int is_dill);
+void tpos(Node** ast, Node* node, Scope* scope);
 void create_variable(Node* value, char* name, Scope* scope);
 void change_var_value(Scope* scope, char* name, Node* new_value, Node** indicies, int index_count);
 UnnamedVariable get_var_value(Scope* scope, char* name);
@@ -294,7 +304,7 @@ void interpret_ast(Node** ast, int ast_size, Scope* main_scope);
 void create_scope(void);
 void call_function(Node** ast, const Node* node, Scope* scope);
 void call_builtin(Node** ast, const Node* node, Scope* scope);
-void interpret_function(Node** ast, const Node* node, Scope* scope, int i, int is_builtin);
+void interpret_function(Node** ast, const Node* node, Scope* scope, int i);
 BultRet bult(char* file_name, int debug);
 void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* origin_rows, int is_origin);
 void throw_error(ErrorType type, char* message);
@@ -309,7 +319,6 @@ void stack_peek(Stack* stack, void* out);
 void foglang_exit(Node** args, int argc);
 void foglang_len(Node** args, int argc);
 
-void (*builtins[])(Node**, int) = {foglang_exit, foglang_len};
-char* builtins_names[] = {"exit", "len"};
-const int builtin_c = sizeof(builtins)/sizeof(builtins[0]);
-
+extern void (*builtins[])(Node**, int);
+extern char* builtins_names[];
+extern const int builtin_c;
