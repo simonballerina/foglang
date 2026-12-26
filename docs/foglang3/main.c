@@ -5,6 +5,8 @@
 #include <math.h>
 #include <unistd.h>
 
+#include <time.h>
+
 #include "foglang.h"
 
 #include "foglang_utils.c"
@@ -67,8 +69,11 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
     char* text = read_file(file_name); 
     
     if (!text) {
-        printf("Could not find imported file '%s'\n", file_name);
-        exit(1);
+        char msg[256]; 
+
+        snprintf(msg, sizeof(msg), "Failed to read file '%s'", file_name);
+
+        throw_error(ERR_FILE, msg);
     }
 
 
@@ -77,7 +82,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
 
         if (file_name[i] == slash) {
             char* file_path = malloc(i+1);
-            if (!file_path) goto malloc_error;
+            if (!file_path) throw_error(ERR_MALLOC, NULL);
 
             memcpy(file_path, file_name, i);
             file_path[i] = '\0';
@@ -144,7 +149,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
 
             // copy name
             char* pack_name = malloc(pack_len+1); // free later!!
-            if (!pack_name) goto malloc_error;
+            if (!pack_name) throw_error(ERR_MALLOC, NULL);
             memcpy(pack_name, text+i, pack_len);
             pack_name[pack_len] = '\0';
 
@@ -160,7 +165,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
             // add to list
             if (*top >= *cap) {
                 char** new = realloc(*v, ((*cap)*2)*sizeof(char*));
-                if (!new) goto malloc_error;
+                if (!new) throw_error(ERR_MALLOC, NULL);
 
                 *cap *= 2;
                 *v = new;
@@ -176,7 +181,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
                 int wd_len = strlen(wd);
 
                 char* new_name = malloc(wd_len + pack_len + 2);
-                if (!new_name) goto malloc_error;
+                if (!new_name) throw_error(ERR_MALLOC, NULL);
 
                 memcpy(new_name, wd, wd_len);
                 new_name[wd_len] = slash;
@@ -191,8 +196,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
                 // getenv("HOME") + prefix + pack_name + /main.fg
                 char* home = getenv("HOME");
                 if (!home) {
-                    printf("Could not get HOME environment variable\n");
-                    exit(1);
+                    throw_error(-1, "Error\nCould not get the HOME environment variable");                    
                 }
 
                 int home_len = strlen(home);
@@ -200,7 +204,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
                 int pack_len = strlen(pack_name);
                 int new_name_len = home_len + prefix_len-1 + pack_len + 8; // 8 for "/main.fg"
                 char* new_name = malloc(new_name_len + 1);
-                if (!new_name) goto malloc_error;
+                if (!new_name) throw_error(ERR_MALLOC, NULL);
                 
                 memcpy(new_name, home, home_len);
                 memcpy(new_name+home_len, prefix+1, prefix_len-1); // +1 and -1 to remove the ~ from prefix
@@ -220,7 +224,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
                 int pack_len = strlen(pack_name);
                 int new_name_len = prefix_len + pack_len + 8; // 8 for "/main.fg"
                 char* new_name = malloc(new_name_len + 1);
-                if (!new_name) goto malloc_error;
+                if (!new_name) throw_error(ERR_MALLOC, NULL);
                 
                 memcpy(new_name, prefix, prefix_len); // +1 and -1 to remove the ~ from prefix
                 memcpy(new_name+prefix_len, pack_name, pack_len);
@@ -257,7 +261,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
     // allocate och copy
     if (!(buff->string)) { // first time
         buff->string = malloc(new_text_len+1);
-        if (!(buff->string)) goto malloc_error;
+        if (!(buff->string)) throw_error(ERR_MALLOC, NULL);
         buff->len = new_text_len;
         
         memcpy(buff->string, cleaned_text, new_text_len);
@@ -267,7 +271,7 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
 
         char *tmp = realloc(buff->string, buff->len+new_text_len+2);
         if (!tmp)
-            goto malloc_error;
+            throw_error(ERR_MALLOC, NULL);
         buff->string = tmp;
         
         int old_len = buff->len;
@@ -285,9 +289,6 @@ void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* 
 
     return;
 
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 }
 
 
@@ -364,7 +365,7 @@ BultRet bult(char* file_name, int debug){
 }
 
 
-void call_builtin(Node** ast, Node* node, Scope* scope){
+void call_builtin(Node** ast, const Node* node, Scope* scope){
 
     int argument_count = 0;
     while (node->function.arguments[argument_count] != NULL) {
@@ -391,15 +392,14 @@ void call_builtin(Node** ast, Node* node, Scope* scope){
     free(args);
 }
 
-void interpret_function(Node** ast, Node* node, Scope* scope, int i, int is_builtin){
+void interpret_function(Node** ast, const Node* node, Scope* scope, int i, int is_builtin){
     Scope function_scope = {
         .capacity = 8,
         .top = 0,
         .variables = malloc(8 * sizeof(Variable))
     };
     if (!function_scope.variables) {
-        printf("Memory allocation failed\n");
-        exit(1);
+        throw_error(ERR_MALLOC, NULL);
     }
     Scope* func_scope = &function_scope;
 
@@ -414,9 +414,12 @@ void interpret_function(Node** ast, Node* node, Scope* scope, int i, int is_buil
     }
 
     if (argument_count != parameter_count) {
-        printf("Function '%s' expects %d arguments, got %d\n", node->function.name, parameter_count, argument_count);
+        char msg[256];
+        
+        snprintf(msg, sizeof(msg), "Function '%s' expects %d arguments, got %d", node->function.name, parameter_count, argument_count);
+
         free_scope(func_scope);
-        exit(1);
+        throw_error(ERR_TYPE, msg);
     }
 
 
@@ -441,35 +444,39 @@ void interpret_function(Node** ast, Node* node, Scope* scope, int i, int is_buil
 }
 
 
-void call_function(Node** ast, Node* node, Scope* scope) {
+void call_function(Node** ast, const Node* node, Scope* scope) {
     // push return program counter
     int ret_pc = current;
     stack_push(&return_pc, &ret_pc);
+    
 
-
-    // find function to call by searching program for function definition
-    for (int i = 0; ast[i]->type != FILE_END; i++) {
-        if ((ast[i]->type == NODE_BOUL && !strcmp(ast[i]->block.function_name, node->function.name))) {
-            interpret_function(ast, node, scope, i, 0);
+    // find function by searching func_names for called function name 
+    for (int i = 0; i < func_names.top; i++) {
+        if (!strcmp(((char**)func_names.data)[i], node->function.name)) {
+            interpret_function(ast, node, scope, ((int*)(func_pc.data))[i], 0);
             return;
         }
     }
+
     call_builtin(ast, node, scope);
 }
 
 
-Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the heap, free after use!
-    // copy node type to avoid changing the original node
-    Node* eval_node = clone_node(node);
+Node* evaluate(Node** ast, const Node* node, Scope* scope) { // returns node on the heap, free after use!
+    
+    Node* eval_node = clone_node(node); // copy node type to avoid changing the original node
 
     NodeType type = node->type;
 
     if (type == NODE_IDENTIFIER) {
         UnnamedVariable v = get_var_value(scope, node->string.string);
         if (v.type == TERMINATOR) {
-            printf("Variable '%s' not found\n", node->string.string);
+            char msg[256];
+
+            snprintf(msg, sizeof(msg), "Variable '%s' not found", node->string.string);
+
             print_scope(scope);
-            exit(1);
+            throw_error(ERR_NAME, msg);
         }
         eval_node->type = v.type;
         type = v.type;
@@ -484,8 +491,7 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
             eval_node->list.len = v.list.len;
             eval_node->list.list = malloc(v.list.len * sizeof(Node*));
             if (!eval_node->list.list) {
-                printf("Memory allocation failed\n");
-                exit(1);
+                throw_error(ERR_MALLOC, NULL);
             }
             for (int i = 0; i < v.list.len; i++) {
                 eval_node->list.list[i] = clone_node(v.list.list[i]);
@@ -542,7 +548,7 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
                 int r_len = strlen(right->string.string);
 
                 char* summed_str = malloc(l_len+r_len+1);
-                if (!summed_str) goto malloc_error;
+                if (!summed_str) throw_error(ERR_MALLOC, NULL);
                 
                 memcpy(summed_str, left->string.string, l_len);
                 memcpy(summed_str+l_len, right->string.string, r_len);
@@ -558,7 +564,7 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
                 }
             } else if (l_eval_type == NODE_LIST && r_eval_type == NODE_LIST) {
                 Node** new_list = malloc((left->list.len + right->list.len) * sizeof(Node*));
-                if (!new_list) goto malloc_error;
+                if (!new_list) throw_error(ERR_MALLOC, NULL);
                 for (int i = 0; i < left->list.len; i++) {
                     new_list[i] = clone_node(left->list.list[i]);
                 }
@@ -566,7 +572,7 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
                     new_list[left->list.len + i] = clone_node(right->list.list[i]);
                 }
                 ret = malloc(sizeof(Node));
-                if (!ret) goto malloc_error;
+                if (!ret) throw_error(ERR_MALLOC, NULL);
                 ret->type = NODE_LIST;
                 ret->list.list = new_list;
                 ret->list.len = left->list.len + right->list.len;
@@ -692,19 +698,18 @@ Node* evaluate(Node** ast, Node* node, Scope* scope) { // returns node on the he
             return ret;
     }
     return NULL;
-    malloc_error:
-        printf("Could not allocate memory\n");
-        exit(1);
+
 
 }
+
+
 
 char* create_svets_string(char* str, Scope* scope) {
 
     int base_len = strlen(str);
     char* new_str = malloc(base_len + 1);
     if (!new_str) {
-        printf("Memory allocation failed\n");
-        exit(1);
+        throw_error(ERR_MALLOC, NULL);
     }
 
     int w = 0;
@@ -737,8 +742,7 @@ char* create_svets_string(char* str, Scope* scope) {
             // copy svets string and tokenize + build ast
             char* svets_part = malloc(svets_len+1);
             if (!svets_part) {
-                printf("Memory allocation failed\n");
-                exit(1);
+                throw_error(ERR_MALLOC, NULL);
             }
             memcpy(svets_part, str+i, svets_len);
             svets_part[svets_len] = '\0';
@@ -757,8 +761,7 @@ char* create_svets_string(char* str, Scope* scope) {
                 int complete_svets_string_len = strlen(complete_svets_string->string.string);
                 new_str = realloc(new_str, w + complete_svets_string_len + 1);
                 if (!new_str) {
-                    printf("Memory allocation failed\n");
-                    exit(1);
+                    throw_error(ERR_MALLOC, NULL);
                 }
                 memcpy(new_str + w, complete_svets_string->string.string, complete_svets_string_len);
                 w += complete_svets_string_len;
@@ -768,8 +771,7 @@ char* create_svets_string(char* str, Scope* scope) {
                 int num_str_len = strlen(num_str);
                 new_str = realloc(new_str, w + num_str_len + 1);
                 if (!new_str) {
-                    printf("Memory allocation failed\n");
-                    exit(1);
+                    throw_error(ERR_MALLOC, NULL);
                 }
                 memcpy(new_str + w, num_str, num_str_len);
                 w += num_str_len;
@@ -798,7 +800,33 @@ char* create_svets_string(char* str, Scope* scope) {
 
 
 
+void throw_error(ErrorType err, char* message){
 
+    switch (err) {
+        case ERR_MALLOC:
+            print_red("Memory allocation error\n", 0);
+            break;
+        case ERR_TYPE:
+            print_red("Type error\n", 0);
+            break;  
+        case ERR_MATH:
+            print_red("Math error\n", 0);
+            break;
+        case ERR_INDEX:
+            print_red("Index error\n", 0);
+            break;
+        case ERR_NAME:
+            print_red("Name error\n", 0);
+            break;
+        case ERR_FILE:
+            print_red("File error\n", 0);
+            break;
+    }
+    if (message) print_red(message, 1);
+
+    exit(err);
+
+}
 
 
 
@@ -931,15 +959,11 @@ void create_scope() {
         .top = 0,
         .variables = malloc(8*sizeof(Variable))
     };
-    if (!s.variables) goto malloc_error;
+    if (!s.variables) throw_error(ERR_MALLOC, NULL);
 
     stack_push(&scopes, &s);
 
     return;
-
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
         
 }
 
@@ -987,11 +1011,19 @@ int main(int argc, char **argv){
         exit(0);
     }
 
+
+
     BultRet bult_ret = bult(argv[1], debug_level);
     String S_buff = bult_ret.buff;
     char* buff = S_buff.string;
     buff[S_buff.len] = '\0';
     int import_line_count = bult_ret.import_line_count;
+
+    // init function lookup name stack
+    stack_init(&func_names, sizeof(char*), 8);
+
+    // setup function lookup pc stack
+    stack_init(&func_pc, sizeof(int), 8);
 
     int tok_count;
     Token* tokens = tokenize(buff, &tok_count, debug_level);
@@ -1021,7 +1053,15 @@ int main(int argc, char **argv){
     stack_init(&return_pc, sizeof(int), 8);
 
 
+    clock_t start, end;
+    double cpu_time_used;
+    start = clock();
+
     interpret_ast(ast, ast_size, &main_scope);
+
+    end = clock();
+    cpu_time_used = ((double) (end - start)) / CLOCKS_PER_SEC;
+    printf("Script took %f seconds\n", cpu_time_used);
 
     for (int i = 0; i < ast_size; i++){
         free_node(ast[i]);
@@ -1038,11 +1078,9 @@ int main(int argc, char **argv){
     }
     free(return_values.data);
     free(return_pc.data);
+    free(func_names.data);
+    free(func_pc.data);
 
     return 0;
-
-    malloc_error:
-        printf("Could not read file '%s'\n", argv[1]);
-        exit(1);
 
 }

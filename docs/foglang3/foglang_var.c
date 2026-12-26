@@ -4,7 +4,7 @@ void create_variable(Node* value, char* name, Scope* scope){
 
     int len = strlen(name);
     char* new_name = malloc(len+1);
-    if (!new_name) goto malloc_error;
+    if (!new_name) throw_error(ERR_MALLOC, NULL);
     memcpy(new_name, name, len+1);
 
     Variable v = {
@@ -17,7 +17,7 @@ void create_variable(Node* value, char* name, Scope* scope){
 
         int len = strlen(value->string.string);
         char* new_str = malloc(len+1);
-        if (!new_str) goto malloc_error;
+        if (!new_str) throw_error(ERR_MALLOC, NULL);
         memcpy(new_str, value->string.string, len+1);
         
         v.value->string.string = new_str;
@@ -30,7 +30,7 @@ void create_variable(Node* value, char* name, Scope* scope){
 
     if (scope->top >= scope->capacity) {
         Variable* tmp = realloc(scope->variables, (scope->capacity*2)*sizeof(Variable));
-        if (!tmp) goto malloc_error;
+        if (!tmp) throw_error(ERR_MALLOC, NULL);
         scope->variables = tmp;
         scope->capacity *= 2;
     }
@@ -38,9 +38,6 @@ void create_variable(Node* value, char* name, Scope* scope){
     
     return;
 
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 }
 
 void change_var_value(Scope* scope, char* name, Node* new_value, Node** indicies, int index_count){
@@ -125,7 +122,7 @@ void change_var_value(Scope* scope, char* name, Node* new_value, Node** indicies
             if (type == NODE_STRING) {
                 int len = strlen(new_value->string.string);
                 char* new_str = malloc(len+1);
-                if (!new_str) goto malloc_error;
+                if (!new_str) throw_error(ERR_MALLOC, NULL);
                 memcpy(new_str, new_value->string.string, len+1);
                 
                 var_to_be_changed->value->string.string = new_str;
@@ -144,9 +141,7 @@ void change_var_value(Scope* scope, char* name, Node* new_value, Node** indicies
     }
 
     return;
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
+
 }
 
 UnnamedVariable get_var_value(Scope* scope, char* name){ // Returns variable with type TERMINATOR if not found

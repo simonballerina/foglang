@@ -63,6 +63,19 @@ typedef enum {
 
 
 } TokType;
+
+typedef enum {
+
+    ERR_MALLOC = 1,
+    ERR_TYPE,
+    ERR_MATH,
+    ERR_INDEX,
+    ERR_NAME,
+    ERR_FILE,
+
+} ErrorType;
+
+
 typedef struct Node Node;
 typedef struct UnnamedVariable UnnamedVariable;
 
@@ -224,6 +237,8 @@ typedef struct {
 Stack scopes;
 Stack return_values;
 Stack return_pc;
+Stack func_names;
+Stack func_pc;
 
 
 char *read_file(const char *filename);
@@ -235,6 +250,8 @@ int compare_lists(Node* list_1, Node* list_2);
 void free_scope(Scope* scope);
 void free_node(Node* node);
 Node* clone_node(const Node* src);
+void print_red(char* str, const int print_backslash);
+Node* clone_variable_value(UnnamedVariable v);
 
 char* tok_type_to_string(TokType type);
 char* node_type_to_str(NodeType type);
@@ -264,7 +281,7 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level);
 Node** build_ast(Token* tokens, int tok_count, int* ast_size, int debug_level);
 Token* tokenize(char* buff, int* tok_amount, int debug_level);
 
-Node* evaluate(Node** ast, Node* node, Scope* scope);
+Node* evaluate(Node** ast, const Node* node, Scope* scope);
 char* create_svets_string(char* str, Scope* scope);
 void print_item(Node* item);
 void foug(Node** ast, Node* node, Scope* scope);
@@ -275,10 +292,12 @@ void band(Node** ast, Node* node, Scope* scope);
 void interpret_block(Node** ast, Node* block, Scope* scope);
 void interpret_ast(Node** ast, int ast_size, Scope* main_scope);
 void create_scope(void);
-void call_function(Node** ast, Node* node, Scope* scope);
-void interpret_function(Node** ast, Node* node, Scope* scope, int i, int is_builtin);
+void call_function(Node** ast, const Node* node, Scope* scope);
+void call_builtin(Node** ast, const Node* node, Scope* scope);
+void interpret_function(Node** ast, const Node* node, Scope* scope, int i, int is_builtin);
 BultRet bult(char* file_name, int debug);
 void bult_rec(char* file_name, BultFileTypes* visited_files, String* buff, int* origin_rows, int is_origin);
+void throw_error(ErrorType type, char* message);
 
 void stack_init(Stack* stack, int element_size, int capacity);
 void stack_push(Stack* stack, void* value);

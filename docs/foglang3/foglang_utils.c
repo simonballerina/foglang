@@ -130,6 +130,45 @@ Node* clone_node(const Node* src) {
     return dst;
 }
 
+Node* clone_variable_value(UnnamedVariable v) {
+    Node *result = calloc(1, sizeof *result);
+    if (!result) throw_error(ERR_MALLOC, NULL);
+
+    result->type = v.type;
+
+    switch (v.type) {
+        case NODE_NUMBER:
+            result->number.value = v.number;
+            break;
+
+        case NODE_STRING:
+            result->string.string = strdup(v.string.string);
+            if (!result->string.string) throw_error(ERR_MALLOC, NULL);
+            result->string.is_svets = v.string.is_svets;
+            break;
+        case NODE_LIST:
+            result->list.len = v.list.len;
+            if (v.list.len > 0) {
+                result->list.list = malloc(v.list.len * sizeof(Node *));
+                if (!result->list.list) throw_error(ERR_MALLOC, NULL);
+
+                for (int i = 0; i < v.list.len; i++)
+                    result->list.list[i] = clone_node(v.list.list[i]);
+            }
+            break;
+
+        case NODE_NULL:
+            break;
+
+        default:
+            free(result);
+            throw_error(ERR_TYPE, "Unsupported variable value");
+    }
+
+    return result;
+}
+
+
 char *read_file(const char *filename)
 {
     FILE *f = fopen(filename, "rb");
@@ -183,4 +222,21 @@ usage: foglang3 [--version] [--help] \n\
                 <command> [<args>]\n\
 \n\
 Interpret a Foglang3 program: foglang3 <filepath>\n");
+}
+
+
+
+void print_red(char* str, const int print_backslash) {
+
+    #ifdef _WIN32
+        HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+        SetConsoleTextAttribute(hConsole, FOREGROUND_RED);
+        fprintf(stderr, "%s", str);
+        if (print_backslash) fprintf(stderr, "\n");
+        SetConsoleTextAttribute(hConsole, 7);  // reset
+    #else
+        fprintf(stderr, "\033[31m%s\033[0m", str);
+        if (print_backslash) putc('\n', stderr);
+    #endif
+
 }

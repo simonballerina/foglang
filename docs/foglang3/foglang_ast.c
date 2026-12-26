@@ -6,6 +6,7 @@
 #include "foglang.h"
 
 int current = 0;
+static int ast_top = 0;
 
 Node* make_num(double number){
     Node* ret = malloc(sizeof(Node));
@@ -62,7 +63,7 @@ Node* make_binary(Node* left, TokType op, Node* right){
 
 Node* make_function(Token* tokens, int tok_count) {
     Node* ret = malloc(sizeof(Node));
-    if (!ret) goto malloc_error;
+    if (!ret) throw_error(ERR_MALLOC, NULL);
     ret->type = NODE_FUNCTION_CALL;
     ret->function.name = strdup(tokens[current].string.string);
     current+=2; // skip function name and left parenthesis
@@ -93,7 +94,7 @@ Node* make_function(Token* tokens, int tok_count) {
     arg_count += found_one_arg;
 
     Node** args = malloc(sizeof(Node*)*(arg_count+1)); // +1 to null terminate
-    if (!args) goto malloc_error;
+    if (!args) throw_error(ERR_MALLOC, NULL);
 
     // parse arguments
     int w = 0;
@@ -142,9 +143,6 @@ Node* make_function(Token* tokens, int tok_count) {
 
     return ret;
 
-    malloc_error:
-        printf("Memory allocation failed for function\n");
-        exit(1);
 }
 
 Node* make_list(Token* tokens, int tok_count){
@@ -169,7 +167,7 @@ Node* make_list(Token* tokens, int tok_count){
     }
 
     Node** list = malloc(sizeof(Node*)*(list_len)); 
-    if (!list) goto malloc_error;
+    if (!list) throw_error(ERR_MALLOC, NULL);
     
     int w = 0;
     // write list item to list
@@ -195,7 +193,7 @@ Node* make_list(Token* tokens, int tok_count){
     }
 
     Node* ret = malloc(sizeof(Node));
-    if (!ret) goto malloc_error;
+    if (!ret) throw_error(ERR_MALLOC, NULL);
     ret->type = NODE_LIST;
     ret->list.list = list;
     ret->list.len = list_len;
@@ -203,9 +201,6 @@ Node* make_list(Token* tokens, int tok_count){
     current += list_tok_len-1; // skip list tokens
     return ret;
 
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 }
 
 Node* parse_exp(Token* tokens, int tok_count) {
@@ -354,10 +349,18 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
     current++; // skip BOUL
 
     Node* ret = malloc(sizeof(Node));
-    if (!ret) goto malloc_error;
+    if (!ret) throw_error(ERR_MALLOC, NULL);
 
     // save function name
     ret->block.function_name = strdup(tokens[current].string.string);
+    printf("pushing %s (%p) at %d\n", ret->block.function_name, ret->block.function_name, ast_top);
+    stack_push(&func_names, &(ret->block.function_name));
+    stack_push(&func_pc, &ast_top);
+
+    char* a;
+    stack_peek(&func_names, &a);
+    printf("peeked %s (%p) at %d\n", a, a, ast_top);
+
     current++;
 
     // count amount of parameters
@@ -368,7 +371,7 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
     }
 
     char** parameters = malloc(sizeof(char*)*(parameter_count+1)); // +1 to null terminate
-    if (!parameters) goto malloc_error;
+    if (!parameters) throw_error(ERR_MALLOC, NULL);
 
     int w = 0;
     for (int i = current; i < tok_count; i++) {
@@ -397,7 +400,7 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
     }
 
     Node** block = malloc(sizeof(Node*)*len);
-    if (!block) goto malloc_error;
+    if (!block) throw_error(ERR_MALLOC, NULL);
 
     int statement_count = 0;
 
@@ -413,24 +416,21 @@ Node* parse_boul(Token* tokens, int tok_count, int debug_level) {
 
     return ret;
 
-    malloc_error:
-        printf("Memory allocation failed for function\n");
-        exit(1);
 }
 
 Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_level) {
     Node* ret = malloc(sizeof(Node));
-    if (!ret) goto malloc_error;
+    if (!ret) throw_error(ERR_MALLOC, NULL);
 
     Node* condition;
     if (type == ANNARS) {
         condition = calloc(1, sizeof(Node));
-        if (!condition) goto malloc_error;
+        if (!condition) throw_error(ERR_MALLOC, NULL);
         condition->type = NODE_NULL;
 
         if (tokens[current].type == GIVET) {
             Node** block = malloc(sizeof(Node*));
-            if (!block) goto malloc_error;
+            if (!block) throw_error(ERR_MALLOC, NULL);
 
             block[0] = parse_statement(tokens, tok_count, debug_level);
             ret->type = NODE_ANNARS;
@@ -463,7 +463,7 @@ Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_lev
     }    
 
     Node** block = malloc(sizeof(Node*)*len);
-    if (!block) goto malloc_error;
+    if (!block) throw_error(ERR_MALLOC, NULL);
 
     int statement_count = 0;
 
@@ -487,15 +487,12 @@ Node* parse_cond_block(Token* tokens, int tok_count, TokType type, int debug_lev
     ret->block.statement_count = statement_count;
 
     return ret;
-    malloc_error:
-        printf("Memory allocation failed for conditional block\n");
-        exit(1);
 }
 
 Node* parse_band(Token* tokens, int tok_count) {
     current++;
     Node* ret = malloc(sizeof(Node));
-    if (!ret) goto malloc_error;
+    if (!ret) throw_error(ERR_MALLOC, NULL);
 
     ret->band.indicies = NULL;
     ret->band.name = strdup(tokens[current++].string.string);
@@ -545,16 +542,13 @@ Node* parse_band(Token* tokens, int tok_count) {
 
     return ret;
 
-    malloc_error:
-        printf("Memory allocation failed for band statement\n");
-        exit(1);
 }
 
 Node* parse_output_statement(Token* tokens, int tok_count, TokType type) {
     current++; // skip 'foug'/'tpos'
 
     Node* ret = malloc(sizeof(Node));
-    if (!ret) goto malloc_error;
+    if (!ret) throw_error(ERR_MALLOC, NULL);
 
     int is_junk = 0;
     int is_svets = 0;
@@ -588,9 +582,6 @@ Node* parse_output_statement(Token* tokens, int tok_count, TokType type) {
 
     return ret;
 
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 }
 
 Node* parse_statement(Token* tokens, int tok_count, int debug_level) {
@@ -620,12 +611,12 @@ Node* parse_statement(Token* tokens, int tok_count, int debug_level) {
         current++; // skip RETURN
 
         Node* ret = malloc(sizeof(Node));
-        if (!ret) goto malloc_error;
+        if (!ret) throw_error(ERR_MALLOC, NULL);
 
         ret->type = NODE_RETURN;
         if (tokens[current].type == TERMINATOR) {
             ret->ret.value = malloc(sizeof(Node));
-            if (!ret->ret.value) goto malloc_error;
+            if (!ret->ret.value) throw_error(ERR_MALLOC, NULL);
             ret->ret.value->type = NODE_NULL;
             current++; // skip ;
             return ret;
@@ -656,9 +647,6 @@ Node* parse_statement(Token* tokens, int tok_count, int debug_level) {
 
     return NULL;
 
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 }
 
 
@@ -672,9 +660,7 @@ Node** build_ast(Token* tokens, int tok_count, int* ast_size, int debug_level){
     }
 
     Node** ast = malloc(sizeof(Node*)*(len+1));
-    if (!ast) goto malloc_error;
-
-    int ast_top = 0;
+    if (!ast) throw_error(ERR_MALLOC, NULL);
 
     while (tokens[current].type != FILE_END) {
         Node* statement = parse_statement(tokens, tok_count, debug_level);
@@ -682,15 +668,12 @@ Node** build_ast(Token* tokens, int tok_count, int* ast_size, int debug_level){
     }
     *ast_size = ast_top;
     ast[ast_top] = malloc(sizeof(Node));
-    if (!ast[ast_top]) goto malloc_error;
+    if (!ast[ast_top]) throw_error(ERR_MALLOC, NULL);
     ast[ast_top]->type = FILE_END;
 
     if (debug_level > 0) printf("AST generation complete, %d nodes generated\n\n", ast_top);
 
     return ast;
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 
 }
 
@@ -710,14 +693,18 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
         char letter = buff[i];
         if (letter == ' ' || letter == '\n' || letter == '\t') continue;
 
-        Token stack_top;
-        stack_peek(&token_stack, &stack_top);
-        if (debug_level > 2) {
-            printf("%s ", tok_type_to_string(stack_top.type));
-            for (int k = 0; *(buff+i+k-5) != '\n'; k++) {
-                printf("%c", *(buff+i+k-5));
+        Token stack_top = {
+            .type = TERMINATOR
+        }; 
+        if (token_stack.top > 0) {
+            stack_peek(&token_stack, &stack_top);
+            if (debug_level > 2) {
+                printf("%s ", tok_type_to_string(stack_top.type));
+                for (int k = 0; *(buff+i+k-5) != '\n'; k++) {
+                    printf("%c", *(buff+i+k-5));
+                }
+                printf("\n");
             }
-            printf("\n");
         }
 
 
@@ -858,7 +845,7 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
                 
                 char* string = malloc(len+1);
 
-                if (!string) goto malloc_error;
+                if (!string) throw_error(ERR_MALLOC, NULL);
 
                 int w = 0;
                 char* tmp = buff+1+i;
@@ -944,7 +931,7 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
             j -= i;
             tok.type = IDENTIFIER;
             tok.string.string = malloc(j+1);
-            if (!tok.string.string) goto malloc_error;
+            if (!tok.string.string) throw_error(ERR_MALLOC, NULL);
             strncpy(tok.string.string, buff+i, j);
             tok.string.string[j] = '\0';
             
@@ -963,9 +950,6 @@ Token* tokenize(char* buff, int* tok_amount, int debug_level) {
     if (debug_level > 0) printf("Tokenization complete, %d tokens generated\n", token_stack.top);
     return (Token*)(token_stack.data);
 
-    malloc_error:
-        printf("Memory allocation failed\n");
-        exit(1);
 }
 
 /*
